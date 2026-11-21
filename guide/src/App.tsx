@@ -1,22 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  appReady,
-  getUserToken,
-  getUserInfo,
-  requestAPI,
-  getSafeArea,
-} from '@dootask/tools';
+import type * as DooTaskTools from '@dootask/tools';
 import { CopyButton } from './components/CopyButton';
 
-type LoadState = 'loading' | 'ready' | 'error';
-
-interface GuideData {
-  token: string;
-  userLabel: string;
-  tokenExpireAt: string | null;
-}
-
 type ClientType = 'claude-code' | 'cursor' | 'vscode' | 'windsurf' | 'claude-desktop' | 'codex' | 'kiro' | 'trae' | 'antigravity' | 'opencode' | 'other';
+
+/** 个人访问令牌前缀（DooTask 设置 → 访问令牌） */
+const TOKEN_PREFIX = 'dtp_';
+const TOKEN_PLACEHOLDER = '<YOUR_TOKEN>';
 
 const CLIENT_TABS: { key: ClientType; label: string }[] = [
   { key: 'claude-code', label: 'Claude Code' },
@@ -32,11 +22,54 @@ const CLIENT_TABS: { key: ClientType; label: string }[] = [
   { key: 'other', label: '' }, // label will be set dynamically
 ];
 
-export default function App() {
-  const isZh = useMemo(() => {
-    const lang = new URLSearchParams(window.location.search).get('lang') ?? '';
-    return /zh|cn/i.test(lang);
+function applyTheme(theme: string): void {
+  document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
+}
+
+function applySafeArea(area: { top: number; bottom: number }): void {
+  const root = document.documentElement;
+  root.style.setProperty('--safe-top', `${Math.max(0, area.top || 0)}px`);
+  root.style.setProperty('--safe-bottom', `${Math.max(0, area.bottom || 0)}px`);
+}
+
+/**
+ * 在 DooTask 里：主题、语言、安全区跟随 DooTask；直接用浏览器打开时按地址上的 theme 和浏览器语言显示
+ */
+function useHost(): { isZh: boolean } {
+  const [language, setLanguage] = useState(() => navigator.language);
+
+  useEffect(() => {
+    let cancelled = false;
+    const offs: Array<() => void> = [];
+
+    import('@dootask/tools')
+      .then(async (tools: typeof DooTaskTools) => {
+        if (cancelled || !(await tools.isHosted())) return;
+        const [theme, lang, area] = await Promise.all([tools.getTheme(), tools.getLanguage(), tools.getSafeArea()]);
+        if (cancelled) return;
+        applyTheme(theme);
+        setLanguage(lang);
+        applySafeArea(area);
+        offs.push(tools.onThemeChange(applyTheme), tools.onLanguageChange(setLanguage), tools.onSafeAreaChange(applySafeArea));
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+      for (const off of offs) off();
+    };
   }, []);
+
+  const isZh = /^zh/i.test(language);
+  useEffect(() => {
+    document.documentElement.lang = isZh ? 'zh' : 'en';
+  }, [isZh]);
+
+  return { isZh };
+}
+
+export default function App() {
+  const { isZh } = useHost();
 
   const strings = useMemo(
     () =>
@@ -44,17 +77,11 @@ export default function App() {
         ? {
             title: 'MCP 使用指南',
             intro: '通过以下步骤，您可以在各种 AI 工具中安全接入 DooTask 数据。',
-            section1Title: '1. 复制个人 Token',
-            section1Desc: '点击下方按钮获取当前账号的 DooTask Token，用于配置 MCP 客户端。',
-            errorToken: '无法获取 Token',
-            errorTokenDetail: '无法获取 Token，请确认已在 DooTask 插件环境内打开。',
-            copyToken: '复制 Token',
-            currentUser: '当前用户',
-            unknownUser: '未知用户',
-            unknown: '未知',
-            tokenNotePrefix: 'Token 与当前账号权限一致，请妥善保管。当前账号：',
-            tokenNoteSuffix: '，Token 过期时间：',
-            tokenNoteEnd: '。',
+            section1Title: '1. 创建访问令牌',
+            section1Desc: '在 DooTask 中打开「设置 → 访问令牌」，点「新建令牌」，名称可填你的 AI 工具（如 Claude Desktop），创建后复制令牌（以 dtp_ 开头）。',
+            tokenLabel: '把令牌粘贴到这里，下方配置会自动填入（只在本页使用，不会保存或上传）：',
+            tokenInvalid: '令牌应以 dtp_ 开头，请到「设置 → 访问令牌」复制。',
+            tokenNote: '访问令牌与你的帐号权限一致，请妥善保管；不再使用时可在「设置 → 访问令牌」删除。',
             section2Title: '2. MCP 服务器地址',
             section2Desc: '所有客户端均通过以下地址接入：',
             copyAddress: '复制地址',
@@ -87,23 +114,17 @@ export default function App() {
             section5Title: '5. 常见问题',
             faq1Prefix: '若提示缺少 Authorization 头，请确认客户端已设置 ',
             faq1Suffix: '。',
-            faq2: 'Token 失效或权限不足时，可在此页面重新复制并更新客户端配置。',
-            faq3: '所有操作权限与 Token 所属账号一致，请使用具备相应权限的账号。',
+            faq2: '提示令牌无效或已过期时，请到「设置 → 访问令牌」新建令牌并更新客户端配置。',
+            faq3: '所有操作权限与令牌所属帐号一致，请使用具备相应权限的帐号创建令牌。',
           }
         : {
             title: 'MCP Guide',
             intro: 'Follow the steps below to securely connect DooTask data in various AI tools.',
-            section1Title: '1. Copy Personal Token',
-            section1Desc: 'Click the button below to get your DooTask token for the current account.',
-            errorToken: 'Unable to fetch token',
-            errorTokenDetail: 'Unable to fetch token. Please make sure this page is opened inside the DooTask plugin environment.',
-            copyToken: 'Copy Token',
-            currentUser: 'Current user',
-            unknownUser: 'Unknown user',
-            unknown: 'Unknown',
-            tokenNotePrefix: "The token inherits the current account's permissions. Keep it safe. Current account: ",
-            tokenNoteSuffix: ', token expiration: ',
-            tokenNoteEnd: '.',
+            section1Title: '1. Create an Access Token',
+            section1Desc: 'In DooTask, open Settings → Access tokens and click "New token". Name it after your AI tool (e.g. Claude Desktop), then copy the token (starts with dtp_).',
+            tokenLabel: 'Paste the token here to fill it into the configurations below (used only on this page, never saved or uploaded):',
+            tokenInvalid: 'The token should start with dtp_. Copy it from Settings → Access tokens.',
+            tokenNote: 'The access token has the same permissions as your account. Keep it safe, and delete it in Settings → Access tokens when no longer needed.',
             section2Title: '2. MCP Server URL',
             section2Desc: 'All clients connect through the following URL:',
             copyAddress: 'Copy URL',
@@ -136,69 +157,18 @@ export default function App() {
             section5Title: '5. FAQ',
             faq1Prefix: 'If you see a missing Authorization header error, ensure the client is set to ',
             faq1Suffix: '.',
-            faq2: 'If the token expires or lacks permissions, copy a new one here and update your client.',
-            faq3: "All operations use the token account's permissions. Use an account with the required access.",
+            faq2: 'If the token is reported invalid or expired, create a new one in Settings → Access tokens and update your client.',
+            faq3: "All operations use the permissions of the token's account. Create the token with an account that has the required access.",
           },
     [isZh],
   );
 
-  const [state, setState] = useState<LoadState>('loading');
-  const [data, setData] = useState<GuideData | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string>('');
+  const [tokenInput, setTokenInput] = useState('');
   const [activeClient, setActiveClient] = useState<ClientType>('claude-code');
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const themeParam = params.get('theme');
-    const resolvedTheme = themeParam === 'dark' ? 'dark' : 'light';
-    const root = document.documentElement;
-    root.setAttribute('data-theme', resolvedTheme);
-    return () => {
-      root.removeAttribute('data-theme');
-    };
-  }, []);
-
-  useEffect(() => {
-    let mounted = true;
-
-    const load = async () => {
-      try {
-        await appReady();
-        const [token, user, expireInfo, safe] = await Promise.all([
-          getUserToken(),
-          getUserInfo().catch(() => null),
-          requestAPI({ url: 'users/token/expire' }).catch(() => null),
-          getSafeArea().catch(() => ({ top: 0, bottom: 0 })),
-        ]);
-
-        if (!mounted) return;
-
-        const root = document.documentElement;
-        root.style.setProperty('--safe-top', `${safe?.top ?? 0}px`);
-        root.style.setProperty('--safe-bottom', `${safe?.bottom ?? 0}px`);
-
-        setData({
-          token,
-          userLabel: user
-            ? `${user.nickname || user.username || user.userid}`
-            : strings.currentUser,
-          tokenExpireAt: expireInfo?.data?.expired_at ?? null,
-        });
-        setState('ready');
-      } catch (error) {
-        console.error('Failed to load DooTask token', error);
-        if (!mounted) return;
-        setErrorMessage(strings.errorTokenDetail);
-        setState('error');
-      }
-    };
-
-    load();
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  const pasted = tokenInput.trim();
+  const configToken = pasted.startsWith(TOKEN_PREFIX) ? pasted : TOKEN_PLACEHOLDER;
+  const tokenInvalid = pasted !== '' && configToken === TOKEN_PLACEHOLDER;
 
   const mcpUrl = useMemo(() => {
     const url = new URL('/apps/mcp_server/mcp', window.location.href);
@@ -208,7 +178,7 @@ export default function App() {
 
   // Generate configs for each client
   const configs = useMemo(() => {
-    const token = data?.token || '<YOUR_TOKEN>';
+    const token = configToken;
 
     return {
       'claude-code': `claude mcp add --transport http DooTask ${mcpUrl} --header "Authorization: Bearer ${token}"`,
@@ -303,7 +273,7 @@ export default function App() {
         }
       }, null, 2),
     };
-  }, [data, mcpUrl]);
+  }, [configToken, mcpUrl]);
 
   const clientHints: Record<ClientType, { hint: string; path?: string }> = useMemo(() => ({
     'claude-code': { hint: strings.hintClaudeCode },
@@ -414,14 +384,6 @@ export default function App() {
     },
   ], [isZh, strings]);
 
-  if (state === 'loading') {
-    return (
-      <main className="page-loading">
-        <div className="loading-indicator"></div>
-      </main>
-    );
-  }
-
   const tabs = CLIENT_TABS.map(tab =>
     tab.key === 'other' ? { ...tab, label: strings.other } : tab
   );
@@ -431,29 +393,23 @@ export default function App() {
       <h1>{strings.title}</h1>
       <p style={{ marginBottom: 24 }}>{strings.intro}</p>
 
-      {/* Section 1: Token */}
+      {/* Section 1: Access token */}
       <section>
         <h2>{strings.section1Title}</h2>
         <p>{strings.section1Desc}</p>
-        <div className="info-box">
-          <span className="info-value code-content">
-            {state === 'error' && <code>{strings.errorToken}</code>}
-            {state === 'ready' && <code>{data?.token}</code>}
-          </span>
-          {state === 'ready' && data ? (
-            <div className="info-actions">
-              <CopyButton value={data.token} label={strings.copyToken} />
-            </div>
-          ) : null}
-        </div>
-        <p className="note">
-          {strings.tokenNotePrefix}
-          {data?.userLabel || strings.unknownUser}
-          {strings.tokenNoteSuffix}
-          {data?.tokenExpireAt || strings.unknown}
-          {strings.tokenNoteEnd}
-        </p>
-        {state === 'error' && <p className="status error">{errorMessage}</p>}
+        <label className="token-field">
+          <span>{strings.tokenLabel}</span>
+          <input
+            type="password"
+            value={tokenInput}
+            placeholder="dtp_..."
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => setTokenInput(event.target.value)}
+          />
+        </label>
+        {tokenInvalid && <p className="status error">{strings.tokenInvalid}</p>}
+        <p className="note">{strings.tokenNote}</p>
       </section>
 
       {/* Section 2: MCP URL */}

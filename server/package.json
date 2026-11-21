@@ -13,7 +13,6 @@
     "lint": "eslint . --ext .ts"
   },
   "dependencies": {
-    "@dootask/tools": "^1.2.1",
     "axios": "^1.6.8",
     "dotenv": "^16.4.5",
     "fastmcp": "^3.21.0",

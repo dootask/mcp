@@ -1,6 +1,9 @@
 import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
 import { Logger } from 'pino';
 
+/** DooTask 个人访问令牌前缀（设置 → 访问令牌） */
+const ACCESS_TOKEN_PREFIX = 'dtp_';
+
 export interface RequestResult<T = unknown> {
   data?: T;
   error?: string;
@@ -35,7 +38,12 @@ export class DooTaskToolsClient {
   ): Promise<RequestResult<T>> {
     if (!token) {
       return {
-        error: 'Missing Authorization token. Please set the "Authorization: Bearer <token>" header when connecting to the MCP server.',
+        error: 'Missing Authorization token. Create a personal access token in DooTask (Settings → Access tokens) and set the "Authorization: Bearer <token>" header when connecting to the MCP server.',
+      };
+    }
+    if (!token.startsWith(ACCESS_TOKEN_PREFIX)) {
+      return {
+        error: 'Invalid token. Use a DooTask personal access token (starts with "dtp_"), created in DooTask Settings → Access tokens.',
       };
     }
 
@@ -44,7 +52,7 @@ export class DooTaskToolsClient {
       method,
       url,
       headers: {
-        Token: token,
+        Authorization: `Bearer ${token}`,
         ...(host ? { Host: host } : {}),
       },
     };

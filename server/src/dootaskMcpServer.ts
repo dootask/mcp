@@ -66,7 +66,7 @@ export class DooTaskMcpServer {
       this.logger.warn({ tool: path }, 'Missing Authorization token for MCP request');
       return {
         error:
-          'Authorization header or URL token missing. Please configure your MCP client with "Authorization: Bearer <DooTaskToken>" or add "?token=<DooTaskToken>" to the URL.',
+          'Authorization header or URL token missing. Create a personal access token in DooTask (Settings → Access tokens), then configure your MCP client with "Authorization: Bearer <token>" or add "?token=<token>" to the URL.',
       };
     }
 
@@ -87,7 +87,7 @@ export class DooTaskMcpServer {
     const token = (headers ? this.findAuthorization(headers) : undefined) ?? this.findTokenFromUrl(request.url);
     if (!token) {
       throw new Error(
-        'Authorization header or URL token missing. Please configure your MCP client with "Authorization: Bearer <DooTaskToken>" or add "?token=<DooTaskToken>" to the URL.',
+        'Authorization header or URL token missing. Create a personal access token in DooTask (Settings → Access tokens), then configure your MCP client with "Authorization: Bearer <token>" or add "?token=<token>" to the URL.',
       );
     }
 

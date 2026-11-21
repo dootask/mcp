@@ -1,14 +1,9 @@
 # MCP 远程服务器插件
 
-> ⚠️ **已弃用（2026-06）**：DooTask 内置 AI 助手与聊天机器人已改为通过 `doo` 命令行
-> （`dootask-tools` 仓库 `server/go/cmd/doo`）统一执行操作，不再依赖本 MCP 服务端。
-> 本插件已从 AI 服务退役、建议从应用市场卸载。仓库暂作归档保留；如需为外部客户端
-> （Claude Desktop、fastmcp CLI 等）提供 MCP 接入，可继续参考本实现，但不再随主线维护。
-
 本仓库提供一套可部署在 DooTask 插件平台上的 MCP（Model Context Protocol）服务端及配套说明页，便于远程客户端（如 Claude Desktop、fastmcp CLI 等）访问工作区工具集。
 
-- `server/`：使用 TypeScript + [`fastmcp`](https://www.npmjs.com/package/fastmcp) 实现的 MCP Server，通过官方 `@dootask/tools` SDK 转发所有接口调用。
-- `guide/`：基于 Vite + React 的说明页面，为最终用户展示 Token、远程地址与示例配置。
+- `server/`：使用 TypeScript + [`fastmcp`](https://www.npmjs.com/package/fastmcp) 实现的 MCP Server，把客户端带来的 DooTask 个人访问令牌（`dtp_` 开头）放在 `Authorization: Bearer` 里转发所有接口调用。
+- `guide/`：基于 Vite + React 的说明页面，引导用户在 DooTask「设置 → 访问令牌」创建令牌，并展示远程地址与各客户端示例配置（@dootask/tools 2.x，跟随 DooTask 主题、语言）。
 - `dootask-plugin/`：插件打包配置（元数据、Nginx 反向代理配置、Docker Compose 示例）。
 - `Dockerfile`：多阶段构建脚本，产出可直接运行的容器镜像。
 
@@ -41,7 +36,7 @@
 | `BASE_URL = http://nginx` | 由插件容器内的 Nginx 解析，指向工作区 API。 |
 | `MCP_PORT = 7000` | HTTP Stream 监听端口，容器内部使用，最终由平台转发为 `/apps/mcp_server/mcp`、`/apps/mcp_server/sse`。 |
 | `HEALTH_PORT = 7001` | 指南页与健康检查端口，同样只在容器内部暴露。 |
-| `REQUEST_TIMEOUT = 30000` | 对 `@dootask/tools` 的调用超时时间（毫秒）。 |
+| `REQUEST_TIMEOUT = 30000` | 调用 DooTask 接口的超时时间（毫秒）。 |
 | `LOG_LEVEL = info` | 日志级别。 |
 
 如需调整参数，可直接修改 `server/src/config.ts` 后重新构建镜像。
@@ -65,11 +60,13 @@
    - SSE Endpoint: `http://localhost:7000/sse`
    - 指南页面 / 健康检查: `http://localhost:7001/`
 
-使用支持 MCP 的客户端（如 Claude Desktop、`fastmcp-client`），并在请求头中携带指南页面提供的 Token：
+使用支持 MCP 的客户端（如 Claude Desktop、`fastmcp-client`），并在请求头中携带 DooTask「设置 → 访问令牌」里创建的个人访问令牌（需要 DooTask 1.11.0+）：
 
 ```
-Authorization: Bearer <YourToken>
+Authorization: Bearer dtp_xxx
 ```
+
+不支持设置请求头的客户端可以在地址上加 `?token=dtp_xxx`。
 
 ## 构建与运行镜像
 
