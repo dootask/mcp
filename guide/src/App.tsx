@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type * as DooTaskTools from '@dootask/tools';
 import { CopyButton } from './components/CopyButton';
+import { connectHostLayout } from './hostLayout';
 
 type ClientType = 'claude-code' | 'cursor' | 'vscode' | 'windsurf' | 'claude-desktop' | 'codex' | 'kiro' | 'trae' | 'antigravity' | 'opencode' | 'other';
 
@@ -26,14 +27,8 @@ function applyTheme(theme: string): void {
   document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
 }
 
-function applySafeArea(area: { top: number; bottom: number }): void {
-  const root = document.documentElement;
-  root.style.setProperty('--safe-top', `${Math.max(0, area.top || 0)}px`);
-  root.style.setProperty('--safe-bottom', `${Math.max(0, area.bottom || 0)}px`);
-}
-
 /**
- * 在 DooTask 里：主题、语言、安全区跟随 DooTask；直接用浏览器打开时按地址上的 theme 和浏览器语言显示
+ * 在 DooTask 里：主题、语言、胶囊和安全区跟随 DooTask；直接用浏览器打开时按地址上的 theme 和浏览器语言显示
  */
 function useHost(): { isZh: boolean } {
   const [language, setLanguage] = useState(() => navigator.language);
@@ -45,12 +40,12 @@ function useHost(): { isZh: boolean } {
     import('@dootask/tools')
       .then(async (tools: typeof DooTaskTools) => {
         if (cancelled || !(await tools.isHosted())) return;
-        const [theme, lang, area] = await Promise.all([tools.getTheme(), tools.getLanguage(), tools.getSafeArea()]);
+        const [theme, lang] = await Promise.all([tools.getTheme(), tools.getLanguage()]);
         if (cancelled) return;
         applyTheme(theme);
         setLanguage(lang);
-        applySafeArea(area);
-        offs.push(tools.onThemeChange(applyTheme), tools.onLanguageChange(setLanguage), tools.onSafeAreaChange(applySafeArea));
+        offs.push(tools.onThemeChange(applyTheme), tools.onLanguageChange(setLanguage), ...(await connectHostLayout(tools)));
+        if (cancelled) for (const off of offs.splice(0)) off();
       })
       .catch(() => undefined);
 
@@ -391,7 +386,7 @@ export default function App() {
   return (
     <main>
       <h1>{strings.title}</h1>
-      <p style={{ marginBottom: 24 }}>{strings.intro}</p>
+      <p className="intro">{strings.intro}</p>
 
       {/* Section 1: Access token */}
       <section>

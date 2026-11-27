@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@dootask/tools": "^2.0.0",
+    "@dootask/tools": "^3.2.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },
