@@ -295,6 +295,7 @@ export default function App() {
         '创建一个任务：设计用户中心页面',
         '给任务添加子任务：编写单元测试',
         '把任务截止时间改为下周五',
+        '查询客户等级为 VIP 且预估工时大于 8 小时的任务',
       ]
     },
     {
@@ -341,6 +342,7 @@ export default function App() {
         'Create a task: Design user center page',
         'Add a subtask: Write unit tests',
         'Change the task deadline to next Friday',
+        'Find VIP tasks with estimated hours greater than 8',
       ]
     },
     {

@@ -3,6 +3,8 @@ import { Logger } from 'pino';
 
 /** DooTask 个人访问令牌前缀（设置 → 访问令牌） */
 const ACCESS_TOKEN_PREFIX = 'dtp_';
+/** MCP Server 当前适配到的 DooTask 主程序 API 兼容版本（供后端 checkClientVersion 校验） */
+const COMPAT_VERSION = '1.11.0';
 
 export interface RequestResult<T = unknown> {
   data?: T;
@@ -25,6 +27,7 @@ export class DooTaskToolsClient {
       timeout: this.timeout,
       headers: {
         'User-Agent': 'DooTask-MCP/0.1.0',
+        Version: COMPAT_VERSION,
       },
     });
   }

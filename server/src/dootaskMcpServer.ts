@@ -5,6 +5,14 @@ import { z } from 'zod';
 import type { Logger } from 'pino';
 import type { IncomingMessage } from 'node:http';
 import { DooTaskToolsClient, RequestResult } from './dootaskClient';
+import {
+  PROJECT_FIELD_TYPES,
+  ProjectFieldDef,
+  buildTaskCustomFieldsDetail,
+  mergeAddedFieldOptions,
+  normalizeFieldOptions,
+  toBoolFlag,
+} from './projectFields';
 import TurndownService from 'turndown';
 import { marked } from 'marked';
 
@@ -574,7 +582,7 @@ export class DooTaskMcpServer {
     // 获取任务列表
     this.mcp.addTool({
       name: 'list_tasks',
-      description: 'List tasks related to the current user (as owner, collaborator, or follower). Supports filtering by status, project, time range, and search.',
+      description: 'List tasks related to the current user (as owner, collaborator, or follower). Supports filtering by status, project, time range, search, and custom_fields.',
       parameters: z.object({
         status: z.enum(['all', 'completed', 'uncompleted'])
           .optional()
@@ -591,6 +599,9 @@ export class DooTaskMcpServer {
         parent_id: z.number()
           .optional()
           .describe('Parent task ID. >0: get subtasks; -1: main tasks only; omit: all tasks'),
+        custom_fields: z.record(z.unknown())
+          .optional()
+          .describe('Custom field filter map (keys accept field name or ID; select/multi_select accept option label or ID; number supports {min?, max?}; date supports {start?, end?}). Call list_project_fields first to discover available fields.'),
         page: z.number()
           .optional()
           .describe('Page number, default 1'),
@@ -624,6 +635,9 @@ export class DooTaskMcpServer {
         if (params.parent_id !== undefined) {
           requestData.parent_id = params.parent_id;
         }
+        if (params.custom_fields && Object.keys(params.custom_fields).length > 0) {
+          requestData.custom_fields = JSON.stringify(params.custom_fields);
+        }
 
         const result = await this.request('GET', 'project/task/lists', requestData, context);
 
@@ -650,6 +664,9 @@ export class DooTaskMcpServer {
           sub_num: task.sub_num || 0,
           sub_complete: task.sub_complete || 0,
           percent: task.percent || 0,
+          ...(task.custom_fields && typeof task.custom_fields === 'object' && Object.keys(task.custom_fields).length > 0
+            ? { custom_fields: task.custom_fields }
+            : {}),
           created_at: task.created_at,
         }));
 
@@ -670,7 +687,7 @@ export class DooTaskMcpServer {
     // 获取任务详情
     this.mcp.addTool({
       name: 'get_task',
-      description: 'Get full task details including description, content, owners, assistants, and tags.',
+      description: 'Get full task details including description, content, owners, assistants, tags, and readable custom_fields_detail.',
       parameters: z.object({
         task_id: z.number()
           .min(1)
@@ -708,6 +725,25 @@ export class DooTaskMcpServer {
         // 将 HTML 内容转换为 Markdown
         fullContent = this.htmlToMarkdown(fullContent);
 
+        // 主任务存在自定义字段值时，顺手拉取项目字段定义翻译为人类可读摘要（旧版后端静默忽略）
+        const rawCustomFields = task.custom_fields && typeof task.custom_fields === 'object' && !Array.isArray(task.custom_fields)
+          ? (task.custom_fields as Record<string, unknown>)
+          : {};
+        let customFieldsDetail: ReturnType<typeof buildTaskCustomFieldsDetail> = [];
+        if (Number(task.parent_id || 0) === 0 && Number(task.project_id || 0) > 0 && Object.keys(rawCustomFields).length > 0) {
+          try {
+            const fieldsRes = await this.request('GET', 'project/field/list', {
+              project_id: task.project_id,
+            }, context);
+            const lists = (fieldsRes.data as any)?.lists;
+            if (!fieldsRes.error && Array.isArray(lists)) {
+              customFieldsDetail = buildTaskCustomFieldsDetail(lists as ProjectFieldDef[], rawCustomFields);
+            }
+          } catch (error: any) {
+            this.logger.debug({ err: error }, 'Skipped custom fields detail enrichment');
+          }
+        }
+
         const taskDetail = {
           task_id: task.id,
           name: task.name,
@@ -733,6 +769,8 @@ export class DooTaskMcpServer {
             userid: u.userid,
           })) || [],
           tags: task.task_tag?.map((t: any) => t.name) || [],
+          ...(Object.keys(rawCustomFields).length > 0 ? { custom_fields: rawCustomFields } : {}),
+          ...(customFieldsDetail.length > 0 ? { custom_fields_detail: customFieldsDetail } : {}),
           created_at: task.created_at,
           updated_at: task.updated_at,
         };
@@ -808,7 +846,7 @@ export class DooTaskMcpServer {
     // 创建任务
     this.mcp.addTool({
       name: 'create_task',
-      description: 'Create a new task in a specified project.',
+      description: 'Create a new task in a specified project. Supports setting custom_fields (call list_project_fields first if the project has required custom fields).',
       parameters: z.object({
         project_id: z.number()
           .min(1)
@@ -834,6 +872,9 @@ export class DooTaskMcpServer {
         end_at: z.string()
           .optional()
           .describe('End time, format: YYYY-MM-DD HH:mm:ss'),
+        custom_fields: z.record(z.unknown())
+          .optional()
+          .describe('Custom field values map (keys accept field name or ID; select/multi_select accept option label or ID)'),
       }),
       execute: async (params, context) => {
         const requestData: Record<string, unknown> = {
@@ -847,6 +888,9 @@ export class DooTaskMcpServer {
         if (params.column_id) requestData.column_id = params.column_id;
         if (params.start_at) requestData.start_at = params.start_at;
         if (params.end_at) requestData.end_at = params.end_at;
+        if (params.custom_fields && Object.keys(params.custom_fields).length > 0) {
+          requestData.custom_fields = params.custom_fields;
+        }
 
         const result = await this.request('POST', 'project/task/add', requestData, context);
 
@@ -867,6 +911,7 @@ export class DooTaskMcpServer {
                 name: task.name,
                 project_id: task.project_id,
                 column_id: task.column_id,
+                ...(task.custom_fields ? { custom_fields: task.custom_fields } : {}),
                 created_at: task.created_at,
               },
             }, null, 2),
@@ -878,7 +923,7 @@ export class DooTaskMcpServer {
     // 更新任务
     this.mcp.addTool({
       name: 'update_task',
-      description: 'Update task properties. Only provide fields to modify.',
+      description: 'Update task properties including custom_fields. Only provide fields to modify.',
       parameters: z.object({
         task_id: z.number()
           .min(1)
@@ -910,6 +955,9 @@ export class DooTaskMcpServer {
         flow_item_id: z.number()
           .optional()
           .describe('Workflow status ID'),
+        custom_fields: z.record(z.unknown())
+          .optional()
+          .describe('Incremental custom field updates (keys accept field name or ID; select/multi_select accept option label or ID; pass null to clear a field)'),
       }),
       execute: async (params, context) => {
         const requestData: Record<string, unknown> = {
@@ -925,6 +973,7 @@ export class DooTaskMcpServer {
         if (params.end_at !== undefined) requestData.end_at = params.end_at;
         if (params.complete_at !== undefined) requestData.complete_at = params.complete_at;
         if (params.flow_item_id !== undefined) requestData.flow_item_id = params.flow_item_id;
+        if (params.custom_fields !== undefined) requestData.custom_fields = params.custom_fields;
 
         const result = await this.request('POST', 'project/task/update', requestData, context);
 
@@ -973,6 +1022,7 @@ export class DooTaskMcpServer {
         if (params.column_id !== undefined) updates.push('列');
         if (params.start_at !== undefined || params.end_at !== undefined) updates.push('时间');
         if (params.complete_at !== undefined) updates.push('完成状态');
+        if (params.custom_fields !== undefined) updates.push('自定义字段');
 
         return {
           content: [{
@@ -985,6 +1035,7 @@ export class DooTaskMcpServer {
                 name: task.name,
                 status: task.complete_at ? '已完成' : '未完成',
                 complete_at: task.complete_at || '未完成',
+                ...(task.custom_fields ? { custom_fields: task.custom_fields } : {}),
                 updated_at: task.updated_at,
               },
             }, null, 2),
@@ -1115,6 +1166,466 @@ export class DooTaskMcpServer {
               task_id: params.task_id,
               data: result.data,
             }, null, 2),
+          }],
+        };
+      },
+    });
+
+    // 移动任务（支持跨项目移动与补填目标项目必填自定义字段）
+    this.mcp.addTool({
+      name: 'move_task',
+      description: 'Move a task to another kanban column or project. For cross-project moves, call preview_task_move_fields first to inspect dropped fields and required fields in the target project, and pass custom_fields to fill required fields.',
+      parameters: z.object({
+        task_id: z.number()
+          .min(1)
+          .describe('Task ID'),
+        project_id: z.number()
+          .min(1)
+          .optional()
+          .describe('Target project ID (defaults to the task\'s current project when omitted)'),
+        column_id: z.number()
+          .min(1)
+          .describe('Target kanban column ID'),
+        flow_item_id: z.number()
+          .optional()
+          .describe('Target workflow status ID (required when target project has workflow items)'),
+        owner: z.array(z.number())
+          .optional()
+          .describe('Updated owner user IDs'),
+        assist: z.array(z.number())
+          .optional()
+          .describe('Updated assistant user IDs'),
+        completed: z.boolean()
+          .optional()
+          .describe('Mark task completed/uncompleted on move'),
+        custom_fields: z.record(z.unknown())
+          .optional()
+          .describe('Custom field values to fill for target project required fields (keys accept field name or ID; options accept label or ID)'),
+      }),
+      execute: async (params, context) => {
+        let targetProjectId = params.project_id;
+        if (!targetProjectId) {
+          const one = await this.request('GET', 'project/task/one', { task_id: params.task_id }, context);
+          if (one.error) {
+            throw new Error(one.error);
+          }
+          targetProjectId = Number((one.data as any)?.project_id || 0);
+        }
+
+        const requestData: Record<string, unknown> = {
+          task_id: params.task_id,
+          project_id: targetProjectId,
+          column_id: params.column_id,
+        };
+        if (params.flow_item_id !== undefined) requestData.flow_item_id = params.flow_item_id;
+        if (params.owner !== undefined) requestData.owner = params.owner;
+        if (params.assist !== undefined) requestData.assist = params.assist;
+        if (params.completed !== undefined) requestData.completed = params.completed;
+        if (params.custom_fields !== undefined) requestData.custom_fields = params.custom_fields;
+
+        const result = await this.request('POST', 'project/task/move', requestData, context);
+
+        if (result.ret === 103) {
+          return {
+            content: [{
+              type: 'text',
+              text: JSON.stringify({
+                success: false,
+                code: 'missing_required_fields',
+                message: result.error || '请填写目标项目的必填自定义字段',
+                task_id: params.task_id,
+                project_id: targetProjectId,
+                missing_fields: (result.data as any)?.missing_fields || [],
+              }, null, 2),
+            }],
+          };
+        }
+
+        if (result.ret === 102) {
+          return {
+            content: [{
+              type: 'text',
+              text: JSON.stringify({
+                success: false,
+                code: 'missing_flow_item',
+                message: result.error || '目标项目已启用工作流，请指定 flow_item_id 后重试',
+                task_id: params.task_id,
+                project_id: targetProjectId,
+              }, null, 2),
+            }],
+          };
+        }
+
+        if (result.error) {
+          throw new Error(result.error);
+        }
+
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              success: true,
+              message: '任务移动成功',
+              task_id: params.task_id,
+              project_id: targetProjectId,
+              column_id: params.column_id,
+              data: result.data,
+            }, null, 2),
+          }],
+        };
+      },
+    });
+
+    // 列出任务自定义字段定义
+    this.mcp.addTool({
+      name: 'list_project_fields',
+      description: 'List task custom field definitions. Pass project_id=0 (or omit) for global fields only; pass project_id>0 for active global + project-specific fields (including options, type, required flag, and defaults).',
+      parameters: z.object({
+        project_id: z.number()
+          .min(0)
+          .optional()
+          .describe('Project ID (0 or omit = global fields only; >0 = active fields for that project)'),
+        include_disabled: z.boolean()
+          .optional()
+          .describe('Include global fields disabled in this project (default false)'),
+      }),
+      execute: async (params, context) => {
+        const requestData: Record<string, unknown> = {
+          project_id: params.project_id ?? 0,
+        };
+        if (params.include_disabled) {
+          requestData.include_disabled = 1;
+        }
+        const result = await this.request('GET', 'project/field/list', requestData, context);
+        if (result.error) {
+          throw new Error(result.error);
+        }
+        const lists = (result.data as any)?.lists ?? [];
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              project_id: params.project_id ?? 0,
+              total: Array.isArray(lists) ? lists.length : 0,
+              fields: lists,
+            }, null, 2),
+          }],
+        };
+      },
+    });
+
+    // 创建自定义字段定义
+    this.mcp.addTool({
+      name: 'create_project_field',
+      description: 'Create a global (project_id=0, admin only) or project-specific (project_id>0, project owner/admin) task custom field.',
+      parameters: z.object({
+        project_id: z.number()
+          .min(0)
+          .optional()
+          .describe('Project ID (0 or omit = global field, admin only; >0 = project field)'),
+        name: z.string()
+          .min(1)
+          .max(64)
+          .describe('Field name'),
+        type: z.enum(PROJECT_FIELD_TYPES)
+          .describe('Field type: text, textarea, number, select, multi_select, date, user, checkbox, url'),
+        description: z.string()
+          .max(255)
+          .optional()
+          .describe('Field description'),
+        options: z.array(z.union([
+          z.string(),
+          z.object({
+            label: z.string().min(1),
+            color: z.string().optional(),
+          }),
+        ]))
+          .optional()
+          .describe('Options for select / multi_select (shortcut for config.options)'),
+        config: z.record(z.unknown())
+          .optional()
+          .describe('Type-specific config, e.g. {unit:"小时", precision:1, min:0} or {include_time:true} or {multiple:true, scope:"project"}'),
+        default_value: z.unknown()
+          .optional()
+          .describe('Default value (e.g. "today" for date, true/false for checkbox, number, or option label/id)'),
+        is_required: z.boolean()
+          .optional()
+          .describe('Whether required (default false)'),
+        show_in_card: z.boolean()
+          .optional()
+          .describe('Show on kanban cards (default false)'),
+        show_in_table: z.boolean()
+          .optional()
+          .describe('Show in table view (default true)'),
+      }),
+      execute: async (params, context) => {
+        const config: Record<string, unknown> = { ...(params.config || {}) };
+        if (params.options && params.options.length > 0) {
+          config.options = normalizeFieldOptions(params.options);
+        }
+
+        const requestData: Record<string, unknown> = {
+          project_id: params.project_id ?? 0,
+          name: params.name.trim(),
+          type: params.type,
+          is_required: params.is_required ? 1 : 0,
+          show_in_card: params.show_in_card ? 1 : 0,
+          show_in_table: params.show_in_table === undefined ? 1 : (params.show_in_table ? 1 : 0),
+        };
+        if (params.description !== undefined) requestData.description = params.description;
+        if (Object.keys(config).length > 0) requestData.config = config;
+        if (params.default_value !== undefined) requestData.default_value = params.default_value;
+
+        const result = await this.request('POST', 'project/field/save', requestData, context);
+        if (result.error) {
+          throw new Error(result.error);
+        }
+
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              success: true,
+              message: '自定义字段创建成功',
+              field: result.data,
+            }, null, 2),
+          }],
+        };
+      },
+    });
+
+    // 修改自定义字段定义（局部更新，自动保留未改动属性与原有选项 ID）
+    this.mcp.addTool({
+      name: 'update_project_field',
+      description: 'Update an existing task custom field definition. Only provided attributes are changed; existing config and option IDs are preserved. Use add_options to safely append new select/multi_select options.',
+      parameters: z.object({
+        field_id: z.number()
+          .min(1)
+          .describe('Field ID'),
+        project_id: z.number()
+          .min(0)
+          .optional()
+          .describe('Project ID owning this field (required for project-specific fields; 0 or omit for global fields)'),
+        name: z.string()
+          .min(1)
+          .max(64)
+          .optional()
+          .describe('New field name'),
+        type: z.enum(PROJECT_FIELD_TYPES)
+          .optional()
+          .describe('New field type (cannot be changed if tasks already have values)'),
+        description: z.string()
+          .max(255)
+          .nullable()
+          .optional()
+          .describe('Field description (pass empty string or null to clear)'),
+        options: z.array(z.union([
+          z.string(),
+          z.object({
+            id: z.string().optional(),
+            label: z.string().min(1),
+            color: z.string().optional(),
+          }),
+        ]))
+          .optional()
+          .describe('Replace full options list for select / multi_select'),
+        add_options: z.array(z.union([
+          z.string(),
+          z.object({
+            label: z.string().min(1),
+            color: z.string().optional(),
+          }),
+        ]))
+          .optional()
+          .describe('Append new options to select / multi_select while preserving existing option IDs'),
+        config: z.record(z.unknown())
+          .optional()
+          .describe('Type config fields to merge into existing config'),
+        default_value: z.unknown()
+          .optional()
+          .describe('New default value (pass null to clear)'),
+        is_required: z.boolean()
+          .optional()
+          .describe('Whether required'),
+        show_in_card: z.boolean()
+          .optional()
+          .describe('Show on kanban cards'),
+        show_in_table: z.boolean()
+          .optional()
+          .describe('Show in table view'),
+      }),
+      execute: async (params, context) => {
+        const lookupProjectId = params.project_id ?? 0;
+        const listRes = await this.request('GET', 'project/field/list', {
+          project_id: lookupProjectId,
+          include_disabled: 1,
+        }, context);
+        if (listRes.error) {
+          throw new Error(listRes.error);
+        }
+        const lists = ((listRes.data as any)?.lists ?? []) as ProjectFieldDef[];
+        const existing = lists.find((f) => Number(f.id) === params.field_id);
+        if (!existing) {
+          throw new Error(
+            lookupProjectId === 0
+              ? `未找到全局字段 #${params.field_id}（若为项目专属字段，请传 project_id）`
+              : `项目 #${lookupProjectId} 中未找到字段 #${params.field_id}`,
+          );
+        }
+
+        const mergedConfig: Record<string, unknown> = { ...(existing.config || {}), ...(params.config || {}) };
+        if (params.options !== undefined) {
+          mergedConfig.options = normalizeFieldOptions(params.options);
+        }
+        if (params.add_options && params.add_options.length > 0) {
+          mergedConfig.options = mergeAddedFieldOptions(mergedConfig.options, params.add_options);
+        }
+
+        const requestData: Record<string, unknown> = {
+          id: existing.id,
+          project_id: existing.project_id,
+          name: params.name !== undefined ? params.name.trim() : existing.name,
+          type: params.type !== undefined ? params.type : existing.type,
+          description: params.description !== undefined ? (params.description ?? '') : (existing.description ?? ''),
+          config: mergedConfig,
+          default_value: params.default_value !== undefined ? params.default_value : existing.default_value,
+          is_required: (params.is_required !== undefined ? params.is_required : toBoolFlag(existing.is_required)) ? 1 : 0,
+          show_in_card: (params.show_in_card !== undefined ? params.show_in_card : toBoolFlag(existing.show_in_card)) ? 1 : 0,
+          show_in_table: (params.show_in_table !== undefined ? params.show_in_table : toBoolFlag(existing.show_in_table)) ? 1 : 0,
+        };
+
+        const result = await this.request('POST', 'project/field/save', requestData, context);
+        if (result.error) {
+          throw new Error(result.error);
+        }
+
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              success: true,
+              message: '自定义字段更新成功',
+              field: result.data,
+            }, null, 2),
+          }],
+        };
+      },
+    });
+
+    // 项目内启用或停用全局自定义字段
+    this.mcp.addTool({
+      name: 'toggle_project_field',
+      description: 'Enable or disable a global custom field inside a specific project.',
+      parameters: z.object({
+        project_id: z.number()
+          .min(1)
+          .describe('Project ID'),
+        field_id: z.number()
+          .min(1)
+          .describe('Global custom field ID'),
+        enabled: z.boolean()
+          .describe('true to enable, false to disable in this project'),
+      }),
+      execute: async (params, context) => {
+        const result = await this.request('POST', 'project/field/toggle', {
+          project_id: params.project_id,
+          field_id: params.field_id,
+          enabled: params.enabled ? 1 : 0,
+        }, context);
+        if (result.error) {
+          throw new Error(result.error);
+        }
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              success: true,
+              message: params.enabled ? '已在该项目启用该全局字段' : '已在该项目停用该全局字段',
+              data: result.data,
+            }, null, 2),
+          }],
+        };
+      },
+    });
+
+    // 查询自定义字段使用统计
+    this.mcp.addTool({
+      name: 'get_project_field_usage',
+      description: 'Check how many tasks currently have values for a custom field. Call before delete_project_field to assess impact.',
+      parameters: z.object({
+        field_id: z.number()
+          .min(1)
+          .describe('Field ID'),
+      }),
+      execute: async (params, context) => {
+        const result = await this.request('GET', 'project/field/usage', {
+          id: params.field_id,
+        }, context);
+        if (result.error) {
+          throw new Error(result.error);
+        }
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify(result.data, null, 2),
+          }],
+        };
+      },
+    });
+
+    // 删除自定义字段定义（高危）
+    this.mcp.addTool({
+      name: 'delete_project_field',
+      description: 'DANGEROUS: Permanently delete a custom field definition and clear its stored values across all related tasks. Always call get_project_field_usage first and confirm with the user before deleting.',
+      parameters: z.object({
+        field_id: z.number()
+          .min(1)
+          .describe('Field ID to permanently delete'),
+      }),
+      execute: async (params, context) => {
+        const result = await this.request('POST', 'project/field/delete', {
+          id: params.field_id,
+        }, context);
+        if (result.error) {
+          throw new Error(result.error);
+        }
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              success: true,
+              message: `自定义字段 #${params.field_id} 已永久删除`,
+              field_id: params.field_id,
+            }, null, 2),
+          }],
+        };
+      },
+    });
+
+    // 跨项目移动/复制自定义字段预检
+    this.mcp.addTool({
+      name: 'preview_task_move_fields',
+      description: 'Preview custom field changes (kept, dropped, and target project required fields) before moving or copying a task to another project.',
+      parameters: z.object({
+        task_id: z.number()
+          .min(1)
+          .describe('Task ID'),
+        target_project_id: z.number()
+          .min(1)
+          .describe('Target project ID'),
+      }),
+      execute: async (params, context) => {
+        const result = await this.request('GET', 'project/field/move_preview', {
+          task_id: params.task_id,
+          target_project_id: params.target_project_id,
+        }, context);
+        if (result.error) {
+          throw new Error(result.error);
+        }
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify(result.data, null, 2),
           }],
         };
       },
