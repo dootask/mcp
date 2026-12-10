@@ -8,7 +8,7 @@ menu_items:
     url: "apps/mcp_server/?theme={system_theme}"
     chrome: immersive
 require_version:
-  version: ">= 1.11.0"
+  version: ">= 1.12.0"
   reason:
-    en: "Requires the new app window and personal access tokens"
-    zh: "需要主程序的新版应用窗口和个人访问令牌"
+    en: "Requires task custom field and cross-project task move APIs introduced in DooTask 1.12.0"
+    zh: "需要主程序 1.12.0 新增的任务自定义字段与跨项目移动接口支持"
