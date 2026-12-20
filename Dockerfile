@@ -1,27 +1,28 @@
 # syntax=docker/dockerfile:1
 
-FROM --platform=$BUILDPLATFORM node:20-alpine AS deps
+FROM --platform=$BUILDPLATFORM node:20-alpine AS guide-build
+WORKDIR /app/guide
+COPY guide/package.json guide/package-lock.json* ./
+RUN npm install
+COPY guide ./
+RUN npm run build
+
+FROM alpine:3.20 AS runner
+ARG TARGETARCH
+ARG DOO_VERSION=latest
 WORKDIR /app
-COPY server/package.json server/package-lock.json* ./server/
-COPY guide/package.json ./guide/
-RUN cd server \
- && npm install
-RUN cd guide \
- && npm install
+RUN apk add --no-cache ca-certificates curl \
+ && arch="${TARGETARCH:-amd64}" \
+ && if [ "$DOO_VERSION" = "latest" ]; then \
+      url="https://github.com/dootask/tools/releases/latest/download/doo-linux-${arch}"; \
+    else \
+      url="https://github.com/dootask/tools/releases/download/${DOO_VERSION}/doo-linux-${arch}"; \
+    fi \
+ && curl -fsSL "$url" -o /usr/local/bin/doo \
+ && chmod +x /usr/local/bin/doo \
+ && apk del curl
 
-FROM deps AS build
-COPY server ./server
-COPY guide ./guide
-WORKDIR /app/server
-RUN npm run build \
- && npm prune --omit=dev
+COPY --from=guide-build /app/guide/dist ./guide/dist
 
-FROM node:20-alpine AS runner
-WORKDIR /app
-ENV NODE_ENV=production
-COPY --from=build /app/server/dist ./dist
-COPY --from=build /app/server/package.json ./package.json
-COPY --from=build /app/server/node_modules ./node_modules
-COPY --from=build /app/guide/dist ./guide/dist
-
-CMD ["node", "dist/index.js"]
+EXPOSE 7000 7001
+CMD ["doo", "mcp", "--server", "http://nginx", "--port", "7000", "--health-port", "7001", "--guide-dir", "/app/guide/dist"]

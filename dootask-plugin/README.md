@@ -4,7 +4,8 @@ Expose your workspace as a **remote HTTP service** to Claude, Cursor, Codex, and
 
 ## What Can This Plugin Do?
 
-- ✅ **37 unified tools** covering users, projects, tasks, task custom fields, cross-project task moves, messages, files, work reports, and intelligent search
+- ✅ **15 read/write-separated unified tools** covering tasks, custom fields, projects/columns/tags/workflows, dialogs/groups, messages/todos, files, work reports, users, and global search
+- 🧩 Optional **module picker** on the guide page (`?modules=task,project,...`) to keep LLM context lightweight
 - 🌐 Centrally deployed on the plugin platform for remote multi-user access (`/apps/mcp_server/mcp` and `/apps/mcp_server/sse`), available 24/7 regardless of whether the desktop app is open
 - 🔐 Authenticates with personal access tokens (`dtp_` prefix) with account-level permissions and sensitive-endpoint isolation; tokens can expire and be revoked anytime
 - ⚡️ Built-in "MCP Guide" page with one-click copy configs for Claude Code, Cursor, VS Code, Claude Desktop, Codex, and more

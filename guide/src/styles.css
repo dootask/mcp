@@ -432,3 +432,82 @@ section > ul code {
     grid-template-columns: 1fr;
   }
 }
+
+/* 按需选择功能模块 */
+.module-picker {
+  margin: 10px 0 12px;
+}
+
+.module-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.module-chip {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+@media (hover: hover) {
+  .module-chip:hover {
+    background: var(--segment);
+    color: var(--text);
+    border-color: var(--input-border-hover);
+  }
+}
+
+.module-chip:active {
+  background: var(--fill);
+  color: var(--text);
+}
+
+.module-chip.active {
+  background: var(--brand);
+  color: #fff;
+  border-color: transparent;
+}
+
+@media (hover: hover) {
+  .module-chip.active:hover {
+    background: var(--brand-hover);
+    color: #fff;
+    border-color: transparent;
+  }
+}
+
+.module-chip.active:active {
+  background: var(--brand-pressed);
+  color: #fff;
+  border-color: transparent;
+}
+
+.module-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.module-reset {
+  height: auto;
+  padding: 0;
+  background: transparent;
+  color: var(--primary-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.module-reset:hover {
+  background: transparent;
+  opacity: 0.85;
+}

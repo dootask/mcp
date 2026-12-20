@@ -5,6 +5,21 @@ import { connectHostLayout } from './hostLayout';
 
 type ClientType = 'claude-code' | 'cursor' | 'vscode' | 'windsurf' | 'claude-desktop' | 'codex' | 'kiro' | 'trae' | 'antigravity' | 'opencode' | 'other';
 
+type ModuleKey = 'search' | 'project' | 'task' | 'field' | 'dialog' | 'message' | 'file' | 'report';
+
+const MCP_MODULES: { key: ModuleKey; tools: number; labelZh: string; labelEn: string }[] = [
+  { key: 'task', tools: 2, labelZh: '任务', labelEn: 'Tasks' },
+  { key: 'project', tools: 2, labelZh: '项目/看板/标签', labelEn: 'Projects & Boards' },
+  { key: 'field', tools: 2, labelZh: '自定义字段', labelEn: 'Custom Fields' },
+  { key: 'search', tools: 2, labelZh: '全局搜索与用户', labelEn: 'Search & Users' },
+  { key: 'dialog', tools: 2, labelZh: '对话与群组', labelEn: 'Dialogs & Groups' },
+  { key: 'message', tools: 2, labelZh: '消息与待办', labelEn: 'Messages & Todos' },
+  { key: 'file', tools: 1, labelZh: '文件', labelEn: 'Files' },
+  { key: 'report', tools: 2, labelZh: '工作报告', labelEn: 'Work Reports' },
+];
+
+const ALL_MODULE_KEYS: ModuleKey[] = MCP_MODULES.map((m) => m.key);
+
 /** 个人访问令牌前缀（DooTask 设置 → 访问令牌） */
 const TOKEN_PREFIX = 'dtp_';
 const TOKEN_PLACEHOLDER = '<YOUR_TOKEN>';
@@ -78,7 +93,9 @@ export default function App() {
             tokenInvalid: '令牌应以 dtp_ 开头，请到「设置 → 访问令牌」复制。',
             tokenNote: '访问令牌与你的帐号权限一致，请妥善保管；不再使用时可在「设置 → 访问令牌」删除。',
             section2Title: '2. MCP 服务器地址',
-            section2Desc: '所有客户端均通过以下地址接入：',
+            section2Desc: '所有客户端均通过以下地址接入（可按需勾选功能模块，减少工具数量与上下文消耗）：',
+            modulesSummary: (mods: number, tools: number) => `已启用 ${mods} 个模块（共 ${tools} 个工具）`,
+            selectAllModules: '全选',
             copyAddress: '复制地址',
             section3Title: '3. 接入配置',
             section3Desc: '选择你的 AI 工具，复制对应配置：',
@@ -102,10 +119,10 @@ export default function App() {
             section4Desc: '配置生效后，即可通过自然语言与 AI 对话操作 DooTask：',
             // Example categories
             catTask: '任务管理',
-            catProject: '项目查询',
+            catProject: '项目与看板',
             catReport: '工作汇报',
-            catTeam: '团队协作',
-            catFile: '文件查找',
+            catTeam: '对话与待办',
+            catFile: '文件与文档',
             section5Title: '5. 常见问题',
             faq1Prefix: '若提示缺少 Authorization 头，请确认客户端已设置 ',
             faq1Suffix: '。',
@@ -121,7 +138,9 @@ export default function App() {
             tokenInvalid: 'The token should start with dtp_. Copy it from Settings → Access tokens.',
             tokenNote: 'The access token has the same permissions as your account. Keep it safe, and delete it in Settings → Access tokens when no longer needed.',
             section2Title: '2. MCP Server URL',
-            section2Desc: 'All clients connect through the following URL:',
+            section2Desc: 'All clients connect through the following URL (optionally pick specific modules to keep context lightweight):',
+            modulesSummary: (mods: number, tools: number) => `${mods} modules enabled (${tools} tools)`,
+            selectAllModules: 'Select all',
             copyAddress: 'Copy URL',
             section3Title: '3. Configuration',
             section3Desc: 'Choose your AI tool and copy the configuration:',
@@ -145,10 +164,10 @@ export default function App() {
             section4Desc: 'After configuration, you can interact with DooTask through natural language:',
             // Example categories
             catTask: 'Task Management',
-            catProject: 'Project Query',
+            catProject: 'Projects & Boards',
             catReport: 'Work Reports',
-            catTeam: 'Team Collaboration',
-            catFile: 'File Search',
+            catTeam: 'Dialogs & Todos',
+            catFile: 'Files & Docs',
             section5Title: '5. FAQ',
             faq1Prefix: 'If you see a missing Authorization header error, ensure the client is set to ',
             faq1Suffix: '.',
@@ -160,16 +179,36 @@ export default function App() {
 
   const [tokenInput, setTokenInput] = useState('');
   const [activeClient, setActiveClient] = useState<ClientType>('claude-code');
+  const [selectedModules, setSelectedModules] = useState<ModuleKey[]>(ALL_MODULE_KEYS);
 
   const pasted = tokenInput.trim();
   const configToken = pasted.startsWith(TOKEN_PREFIX) ? pasted : TOKEN_PLACEHOLDER;
   const tokenInvalid = pasted !== '' && configToken === TOKEN_PLACEHOLDER;
 
+  const isAllModules = selectedModules.length === ALL_MODULE_KEYS.length;
+  const enabledToolCount = useMemo(
+    () => MCP_MODULES.filter((m) => selectedModules.includes(m.key)).reduce((sum, m) => sum + m.tools, 0),
+    [selectedModules],
+  );
+
+  const toggleModule = (key: ModuleKey) => {
+    setSelectedModules((prev) => {
+      if (prev.includes(key)) {
+        if (prev.length <= 1) return prev; // 至少保留一个模块
+        return prev.filter((item) => item !== key);
+      }
+      return ALL_MODULE_KEYS.filter((item) => item === key || prev.includes(item));
+    });
+  };
+
   const mcpUrl = useMemo(() => {
     const url = new URL('/apps/mcp_server/mcp', window.location.href);
     url.hash = '';
+    if (!isAllModules) {
+      url.searchParams.set('modules', selectedModules.join(','));
+    }
     return url.toString().replace(/\/$/, '');
-  }, []);
+  }, [isAllModules, selectedModules]);
 
   // Generate configs for each client
   const configs = useMemo(() => {
@@ -289,94 +328,92 @@ export default function App() {
     {
       category: strings.catTask,
       items: [
-        '我今天有哪些任务？',
-        '本周还有多少未完成的任务？',
-        '帮我把任务"修复登录bug"标记完成',
-        '创建一个任务：设计用户中心页面',
-        '给任务添加子任务：编写单元测试',
-        '把任务截止时间改为下周五',
+        '我今天有哪些未完成的任务？',
+        '创建一个任务：设计用户中心页面，并添加子任务',
+        '把任务"修复登录bug"移到「待测试」列并推进工作流状态',
         '查询客户等级为 VIP 且预估工时大于 8 小时的任务',
+        '把已完成的旧任务批量归档',
       ]
     },
     {
       category: strings.catProject,
       items: [
-        '我参与了哪些项目？',
-        '电商项目目前进展如何？',
-        '项目里还有多少未完成任务？',
-        '项目成员有哪些人？',
+        '我参与了哪些项目？电商项目目前进展如何？',
+        '帮我在电商项目里新建一个「待验收」看板列',
+        '给项目添加一个红色标签「紧急」',
+        '查看项目的工作流状态和成员列表',
       ]
     },
     {
       category: strings.catReport,
       items: [
-        '帮我生成今天的日报',
-        '帮我写本周周报',
-        '我上周提交过周报吗？',
+        '根据我本周完成的任务，自动生成并提交周报',
+        '我还有几份未读的工作报告？帮我总结重点',
+        '把本周周报分享到「研发周会」群里',
         '张三上个月的周报情况怎么样？',
       ]
     },
     {
       category: strings.catTeam,
       items: [
-        '发消息给张三：明天会议改到下午3点',
-        '搜索关于"接口设计"的聊天记录',
-        '帮我找一下李四的联系方式',
+        '查看我所有未完成的消息待办和未读对话',
+        '私聊发消息给张三：明天会议改到下午3点',
+        '搜索关于"接口设计"的聊天记录，并把关键消息标为待办',
+        '新建一个「v2.0 发布」讨论群，拉张三和李四进群',
       ]
     },
     {
       category: strings.catFile,
       items: [
-        '帮我找一下需求文档',
-        '我的文件列表有哪些？',
-        '这个任务有哪些附件？',
+        '帮我找一下最新的需求文档',
+        '先看这份需求文档的目录大纲，再总结核心改动',
+        '我的文件列表有哪些？这个任务有哪些附件？',
       ]
     },
   ] : [
     {
       category: strings.catTask,
       items: [
-        'What tasks do I have today?',
-        'How many uncompleted tasks do I have this week?',
-        'Mark the task "Fix login bug" as completed',
-        'Create a task: Design user center page',
-        'Add a subtask: Write unit tests',
-        'Change the task deadline to next Friday',
+        'What uncompleted tasks do I have today?',
+        'Create a task "Design user center" and add subtasks',
+        'Move "Fix login bug" to the "QA" column and advance its workflow state',
         'Find VIP tasks with estimated hours greater than 8',
+        'Archive completed old tasks',
       ]
     },
     {
       category: strings.catProject,
       items: [
-        'What projects am I involved in?',
-        'How is the e-commerce project progressing?',
-        'How many uncompleted tasks are in the project?',
-        'Who are the project members?',
+        'What projects am I in, and how is the e-commerce project progressing?',
+        'Create a new "Ready for Review" kanban column in the e-commerce project',
+        'Add a red "Urgent" tag to the project',
+        'List project workflow states and team members',
       ]
     },
     {
       category: strings.catReport,
       items: [
-        'Generate my daily report for today',
-        'Write my weekly report',
-        'Did I submit a weekly report last week?',
-        "How was Zhang San's weekly reports last month?",
+        'Generate and submit my weekly report from completed tasks',
+        'How many unread work reports do I have? Summarize them',
+        'Share this week’s report to the "Engineering Sync" group',
+        "How were Zhang San's weekly reports last month?",
       ]
     },
     {
       category: strings.catTeam,
       items: [
-        "Send a message to Zhang San: Tomorrow's meeting is rescheduled to 3 PM",
-        'Search chat history about "API design"',
-        "Help me find Li Si's contact info",
+        'Show all my unfinished message todos and unread dialogs',
+        'Send a direct message to Zhang San: meeting moved to 3 PM tomorrow',
+        'Search chat history for "API design" and mark the key message as a todo',
+        'Create a "v2.0 Release" group chat and add Zhang San and Li Si',
       ]
     },
     {
       category: strings.catFile,
       items: [
-        'Help me find the requirements document',
-        'What files do I have?',
-        'What attachments does this task have?',
+        'Find the latest requirements document',
+        'Inspect the document outline first, then summarize key changes',
+        'List my files and check attachments on this task',
       ]
     },
   ], [isZh, strings]);
@@ -413,6 +450,35 @@ export default function App() {
       <section>
         <h2>{strings.section2Title}</h2>
         <p>{strings.section2Desc}</p>
+        <div className="module-picker">
+          <div className="module-chips">
+            {MCP_MODULES.map((mod) => {
+              const active = selectedModules.includes(mod.key);
+              return (
+                <button
+                  key={mod.key}
+                  type="button"
+                  className={`module-chip ${active ? 'active' : ''}`}
+                  onClick={() => toggleModule(mod.key)}
+                >
+                  {isZh ? mod.labelZh : mod.labelEn}
+                </button>
+              );
+            })}
+          </div>
+          <div className="module-meta">
+            <span>{strings.modulesSummary(selectedModules.length, enabledToolCount)}</span>
+            {!isAllModules && (
+              <button
+                type="button"
+                className="module-reset"
+                onClick={() => setSelectedModules(ALL_MODULE_KEYS)}
+              >
+                {strings.selectAllModules}
+              </button>
+            )}
+          </div>
+        </div>
         <div className="info-box">
           <span className="info-info-value code-content">
             <code>{mcpUrl}</code>
@@ -478,7 +544,7 @@ export default function App() {
               <h3>{group.category}</h3>
               <ul>
                 {group.items.map((item, idx) => (
-                  <li key={idx}>"{item}"</li>
+                  <li key={idx}>{item}</li>
                 ))}
               </ul>
             </div>

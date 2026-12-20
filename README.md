@@ -1,114 +1,77 @@
 # MCP 远程服务器插件
 
-本仓库提供一套可部署在 DooTask 插件平台上的 MCP（Model Context Protocol）服务端及配套说明页，便于远程客户端（如 Claude Desktop、fastmcp CLI 等）访问工作区工具集。
+本仓库提供一套可部署在 DooTask 插件平台上的 MCP（Model Context Protocol）服务端及配套说明页，便于远程客户端（如 Claude Code、Cursor、VS Code、Claude Desktop、Codex 等）访问工作区工具集。
 
-- `server/`：使用 TypeScript + [`fastmcp`](https://www.npmjs.com/package/fastmcp) 实现的 MCP Server，把客户端带来的 DooTask 个人访问令牌（`dtp_` 开头）放在 `Authorization: Bearer` 里转发所有接口调用。
-- `guide/`：基于 Vite + React 的说明页面，引导用户在 DooTask「设置 → 访问令牌」创建令牌，并展示远程地址与各客户端示例配置（@dootask/tools 2.x，跟随 DooTask 主题、语言）。
+- **MCP 服务端**：直接由 [`doo` CLI](https://github.com/dootask/tools) 内置的 `doo mcp` 提供（基于官方 Go MCP SDK），默认暴露 **15 个读写分离聚合工具**（8 个可选模块），支持 `?modules=...` 按模块裁剪，把客户端携带的 DooTask 个人访问令牌（`dtp_` 开头）通过 `Authorization: Bearer` 透传调用工作区接口。
+- `guide/`：基于 Vite + React 的「MCP 指南」前端页面，引导用户在 DooTask「设置 → 访问令牌」创建令牌、按需勾选功能模块，并一键复制各客户端配置（跟随 DooTask 主题、语言）。
 - `dootask-plugin/`：插件打包配置（元数据、Nginx 反向代理配置、Docker Compose 示例）。
-- `Dockerfile`：多阶段构建脚本，产出可直接运行的容器镜像。
+- `Dockerfile`：多阶段构建脚本，构建 `guide/dist` 并拉取 `doo` 二进制，产出极简 Alpine 镜像。
 
 ## 目录结构
 
 ```
 .
-├── Dockerfile                 # 构建远程服务镜像
+├── Dockerfile                 # 构建远程服务镜像（Alpine + doo + guide/dist）
 ├── guide/                     # 7001 端口的前端说明页
-├── server/                    # MCP Server 源码（Node.js + TypeScript）
 ├── dootask-plugin/            # 插件打包与发布配置
-├── PUBLISHING_GUIDE.md        # 发布指引（请勿自动修改）
 └── README.md
 ```
 
-## 开发环境依赖
+## 运行参数
 
-- Node.js 20.x
-- npm 10.x
-- Docker（可选，用于本地或生产环境运行镜像）
+容器默认启动命令：
 
-默认假定服务运行在 DooTask 插件网络内部；本地调试沿用同样的内置参数，如需改动请直接编辑源码配置。
+```bash
+doo mcp --server http://nginx --port 7000 --health-port 7001 --guide-dir /app/guide/dist
+```
 
-## 内置配置
-
-`server/src/config.ts` 将运行参数直接写入源码，部署后无需再准备 `.env` 或暴露端口。默认值如下：
-
-| 配置 | 说明 |
-| --- | --- |
-| `BASE_URL = http://nginx` | 由插件容器内的 Nginx 解析，指向工作区 API。 |
-| `MCP_PORT = 7000` | HTTP Stream 监听端口，容器内部使用，最终由平台转发为 `/apps/mcp_server/mcp`、`/apps/mcp_server/sse`。 |
-| `HEALTH_PORT = 7001` | 指南页与健康检查端口，同样只在容器内部暴露。 |
-| `REQUEST_TIMEOUT = 30000` | 调用 DooTask 接口的超时时间（毫秒）。 |
-| `LOG_LEVEL = info` | 日志级别。 |
-
-如需调整参数，可直接修改 `server/src/config.ts` 后重新构建镜像。
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--server` | `http://nginx` | 插件容器内指向 DooTask 工作区 API 的地址。 |
+| `--port` | `7000` | MCP HTTP/SSE 监听端口，由平台转发为 `/apps/mcp_server/mcp`、`/apps/mcp_server/sse`。 |
+| `--health-port` | `7001` | 指南页与健康检查（`/healthz`）端口。 |
+| `--guide-dir` | `/app/guide/dist` | 指南页静态资源目录。 |
 
 ## 本地开发流程
 
-1. 安装依赖：
+1. 安装并构建指南页：
    ```bash
-   npm install --prefix server
    npm install --prefix guide
-   ```
-2. 构建说明页（容器构建时也会执行）：
-   ```bash
    npm run build --prefix guide
    ```
-3. 启动 MCP 服务（开发模式）：
+2. 本地启动 `doo mcp`：
    ```bash
-   npm run dev --prefix server
+   doo mcp --server http://127.0.0.1:2222 --port 7000 --health-port 7001 --guide-dir ./guide/dist
    ```
-   - MCP Endpoint: `http://localhost:7000/mcp`
+   - MCP Endpoint: `http://localhost:7000/mcp`（可选 `?modules=task,project,search`）
    - SSE Endpoint: `http://localhost:7000/sse`
    - 指南页面 / 健康检查: `http://localhost:7001/`
 
-使用支持 MCP 的客户端（如 Claude Desktop、`fastmcp-client`），并在请求头中携带 DooTask「设置 → 访问令牌」里创建的个人访问令牌（需要 DooTask 1.11.0+）：
+客户端需在请求头中携带 DooTask「设置 → 访问令牌」创建的个人访问令牌（DooTask 1.11.0+）：
 
 ```
 Authorization: Bearer dtp_xxx
 ```
 
-不支持设置请求头的客户端可以在地址上加 `?token=dtp_xxx`。
+不支持自定义请求头的客户端可在地址上附加 `?token=dtp_xxx`。
 
 ## 构建与运行镜像
 
 ```bash
-docker build -t mcp-remote-server .
-docker run --rm -p 7000:7000 -p 7001:7001 mcp-remote-server
+docker build -t dootask/mcp:latest .
+# 如需锁定 doo 版本：
+docker build --build-arg DOO_VERSION=v3.5.0 -t dootask/mcp:latest .
 ```
 
-容器内部端口由平台 Nginx 代理，无需额外暴露或配置环境变量。部署到插件平台后，Nginx 通常会按以下方式转发：
+部署到插件平台后，Nginx 按以下方式转发：
 
 - `/apps/mcp_server/mcp` → 容器 7000 端口
 - `/apps/mcp_server/sse` → 容器 7000 端口
 - `/apps/mcp_server/`    → 容器 7001 端口
 
-参见 `dootask-plugin/0.0.1/nginx.conf` 获取示例配置。
-
-## 发布新版本
-
-1. 修改 `dootask-plugin/config.yml` 中的版本信息，并新增对应的版本目录（如 `dootask-plugin/0.0.2/`）。
-2. 构建并推送新的 Docker 镜像。
-3. 重新运行 `npm run build --prefix guide`，确保说明页资源更新。
-4. 如需手动分发，可生成归档：
-   ```bash
-   cd dootask-plugin
-   tar -czf ../dootask-plugin.tar.gz .
-   ```
-5. 按 `PUBLISHING_GUIDE.md` 的指引或 CI 流程完成发布。
-
 ## 常用脚本
 
-| 命令                               | 作用 |
-|-----------------------------------|------|
-| `npm run build --prefix server`   | 编译 MCP Server，输出至 `server/dist/`。 |
-| `npm run dev --prefix server`     | 开发模式热重载。 |
-| `npm run build --prefix guide`    | 构建指南页面，输出至 `guide/dist/`。 |
-| `npm run lint --prefix server`    | 执行 ESLint。 |
-
-## 贡献说明
-
-1. Fork 或创建分支。
-2. 完成修改后重新构建 `guide/dist`。
-3. 执行 lint / build，并在需要时本地验证 Docker 镜像。
-4. 提交 Pull Request 并关联相应任务。
-
-除非流程有变动，请勿修改 `PUBLISHING_GUIDE.md`。针对插件使用者的说明位于 `dootask-plugin/README.md`。
+| 命令 | 作用 |
+| --- | --- |
+| `npm run dev --prefix guide` | 开发模式启动指南页 |
+| `npm run build --prefix guide` | 构建指南页，输出至 `guide/dist/` |
