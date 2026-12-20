@@ -46,6 +46,8 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           platforms: linux/amd64,linux/arm64
+          build-args: |
+            DOO_CACHE_BUST=${{ github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           

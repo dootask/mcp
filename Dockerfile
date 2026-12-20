@@ -10,8 +10,10 @@ RUN npm run build
 FROM alpine:3.20 AS runner
 ARG TARGETARCH
 ARG DOO_VERSION=latest
+ARG DOO_CACHE_BUST=""
 WORKDIR /app
-RUN apk add --no-cache ca-certificates curl \
+RUN : "${DOO_CACHE_BUST}" \
+ && apk add --no-cache ca-certificates curl \
  && arch="${TARGETARCH:-amd64}" \
  && if [ "$DOO_VERSION" = "latest" ]; then \
       url="https://github.com/dootask/tools/releases/latest/download/doo-linux-${arch}"; \
