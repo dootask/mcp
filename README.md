@@ -2,7 +2,7 @@
 
 本仓库提供一套可部署在 DooTask 插件平台上的 MCP（Model Context Protocol）服务端及配套说明页，便于远程客户端（如 Claude Code、Cursor、VS Code、Claude Desktop、Codex 等）访问工作区工具集。
 
-- **MCP 服务端**：直接由 [`doo` CLI](https://github.com/dootask/tools) 内置的 `doo mcp` 提供（基于官方 Go MCP SDK），默认暴露 **15 个读写分离聚合工具**（8 个可选模块），支持 `?modules=...` 按模块裁剪，把客户端携带的 DooTask 个人访问令牌（`dtp_` 开头）通过 `Authorization: Bearer` 透传调用工作区接口。
+- **MCP 服务端**：直接由 [`doo` CLI](https://github.com/dootask/tools) 内置的 `doo mcp` 提供（基于官方 Go MCP SDK），默认暴露 **17 个读写分离聚合工具**（9 个可选模块，含已安装应用调用），支持 `?modules=...` 按模块裁剪，把客户端携带的 DooTask 个人访问令牌（`dtp_` 开头）通过 `Authorization: Bearer` 透传调用工作区接口。
 - `guide/`：基于 Vite + React 的「MCP 指南」前端页面，引导用户在 DooTask「设置 → 访问令牌」创建令牌、按需勾选功能模块，并一键复制各客户端配置（跟随 DooTask 主题、语言）。
 - `dootask-plugin/`：插件打包配置（元数据、Nginx 反向代理配置、Docker Compose 示例）。
 - `Dockerfile`：多阶段构建脚本，构建 `guide/dist` 并拉取 `doo` 二进制，产出极简 Alpine 镜像。

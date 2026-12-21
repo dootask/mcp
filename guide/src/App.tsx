@@ -5,7 +5,7 @@ import { connectHostLayout } from './hostLayout';
 
 type ClientType = 'claude-code' | 'cursor' | 'vscode' | 'windsurf' | 'claude-desktop' | 'codex' | 'kiro' | 'trae' | 'antigravity' | 'opencode' | 'other';
 
-type ModuleKey = 'search' | 'project' | 'task' | 'field' | 'dialog' | 'message' | 'file' | 'report';
+type ModuleKey = 'search' | 'project' | 'task' | 'field' | 'dialog' | 'message' | 'file' | 'report' | 'app';
 
 const MCP_MODULES: { key: ModuleKey; tools: number; labelZh: string; labelEn: string }[] = [
   { key: 'task', tools: 2, labelZh: '任务', labelEn: 'Tasks' },
@@ -16,6 +16,7 @@ const MCP_MODULES: { key: ModuleKey; tools: number; labelZh: string; labelEn: st
   { key: 'message', tools: 2, labelZh: '消息与待办', labelEn: 'Messages & Todos' },
   { key: 'file', tools: 1, labelZh: '文件', labelEn: 'Files' },
   { key: 'report', tools: 2, labelZh: '工作报告', labelEn: 'Work Reports' },
+  { key: 'app', tools: 2, labelZh: '已安装应用', labelEn: 'Installed Apps' },
 ];
 
 const ALL_MODULE_KEYS: ModuleKey[] = MCP_MODULES.map((m) => m.key);
@@ -123,6 +124,7 @@ export default function App() {
             catReport: '工作汇报',
             catTeam: '对话与待办',
             catFile: '文件与文档',
+            catApp: '已安装应用',
             section5Title: '5. 常见问题',
             faq1Prefix: '若提示缺少 Authorization 头，请确认客户端已设置 ',
             faq1Suffix: '。',
@@ -168,6 +170,7 @@ export default function App() {
             catReport: 'Work Reports',
             catTeam: 'Dialogs & Todos',
             catFile: 'Files & Docs',
+            catApp: 'Installed Apps',
             section5Title: '5. FAQ',
             faq1Prefix: 'If you see a missing Authorization header error, ensure the client is set to ',
             faq1Suffix: '.',
@@ -370,6 +373,14 @@ export default function App() {
         '我的文件列表有哪些？这个任务有哪些附件？',
       ]
     },
+    {
+      category: strings.catApp,
+      items: [
+        '查一下当前系统装了哪些支持 AI 调用的应用',
+        '看看我有哪些待审批的单子，帮我总结一下',
+        '查一下今天下午 3 点哪些会议室空闲',
+      ]
+    },
   ] : [
     {
       category: strings.catTask,
@@ -414,6 +425,14 @@ export default function App() {
         'Find the latest requirements document',
         'Inspect the document outline first, then summarize key changes',
         'List my files and check attachments on this task',
+      ]
+    },
+    {
+      category: strings.catApp,
+      items: [
+        'List all installed DooTask apps available to AI',
+        'Show my pending approval requests and summarize them',
+        'Check which meeting rooms are free at 3 PM today',
       ]
     },
   ], [isZh, strings]);
