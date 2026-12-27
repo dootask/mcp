@@ -1,24 +1,23 @@
-# MCP Server Plugin
+# MCP Server
 
-Expose your workspace as a **remote HTTP service** to Claude, Cursor, Codex, and other Model Context Protocol (MCP) clients. After installation, members create a personal access token in DooTask Settings → Access tokens and copy the generated configuration from the "MCP Guide" page — no local process required.
+Connect your DooTask workspace to mainstream AI assistants over the MCP protocol with no local setup required, enabling secure natural-language queries and actions.
 
-## What Can This Plugin Do?
+## Key Features
 
-- ✅ **15 read/write-separated unified tools** covering tasks, custom fields, projects/columns/tags/workflows, dialogs/groups, messages/todos, files, work reports, users, and global search
-- 🧩 Optional **module picker** on the guide page (`?modules=task,project,...`) to keep LLM context lightweight
-- 🌐 Centrally deployed on the plugin platform for remote multi-user access (`/apps/mcp_server/mcp` and `/apps/mcp_server/sse`), available 24/7 regardless of whether the desktop app is open
-- 🔐 Authenticates with personal access tokens (`dtp_` prefix) with account-level permissions and sensitive-endpoint isolation; tokens can expire and be revoked anytime
-- ⚡️ Built-in "MCP Guide" page with one-click copy configs for Claude Code, Cursor, VS Code, Claude Desktop, Codex, and more
+- **Full Workspace Coverage**: Provides 17 read/write-separated tools across tasks, projects and boards, custom fields, global search and users, dialogs and groups, messages and todos, files, work reports, and installed apps.
+- **On-Demand Module Selection**: Pick only the modules you need on the guide page to control what AI assistants can access and keep conversation context lean.
+- **Personal Access Token Auth**: Authenticates with your DooTask personal access token, matching your exact account permissions with configurable expiration and instant revocation.
+- **One-Click Multi-Client Setup**: Built-in MCP Guide generates ready-to-paste configurations for Claude Code, Cursor, VS Code, Claude Desktop, Codex, and more once you paste your token.
+- **Always-On Remote Access**: Centrally hosted with your workspace for concurrent multi-member access anytime, even when the desktop app is closed.
 
-## How to Use?
+## Ideal For
 
-1. In DooTask, open Settings → Access tokens, click "New token" and copy the token (starts with `dtp_`)
-2. Open "MCP Guide" in the application center, select your AI tool, paste the token, and copy the generated configuration
+- Developers & Product Teams: query tasks, board progress, chat context, and workspace files directly inside AI coding tools
+- Team Leads & Knowledge Workers: summarize work reports, organize todos, and search across projects with AI assistants
+- Workspace Admins: deliver a unified, secure, zero-local-maintenance AI integration entry point for the whole team
 
-Requires DooTask 1.11.0 or later.
+## Quick Start
 
-## FAQ
-
-- **Does this service need extra external ports?** No. The container is managed by the platform and exposed via HTTPS at `/apps/mcp_server/mcp` and `/apps/mcp_server/sse`.
-- **Will my token be shared with others?** No. Tokens are shown only once on creation and never saved or uploaded by the guide page. If a token leaks, delete it in Settings → Access tokens.
-- **Can it be used from cloud or headless environments?** Yes, any MCP-compatible client that can reach your workspace URL with a personal access token can connect.
+1. Open Settings → Access tokens in DooTask, create a new personal access token, and copy it.
+2. Open MCP Guide from the App Center, paste your token, and choose the modules you want to enable.
+3. Select your AI tool, copy the generated configuration in one click, and paste it into your client.

@@ -2,8 +2,8 @@ name:
   en: MCP Server
   zh: MCP 服务
 description:
-  en: Expose MCP toolset as a standalone service for Claude and MCP-compatible assistants.
-  zh: 将 MCP 工具集作为独立服务提供给 Claude 等助手使用。
+  en: Connect workspaces to AI assistants via MCP with token auth, module selection, and one-click setup.
+  zh: 将工作区以 MCP 接入 AI 助手，支持模块筛选、令牌鉴权与一键配置。
 tags:
   - MCP
   - AI
