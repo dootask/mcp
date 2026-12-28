@@ -1,2 +1,3 @@
 ## Improved
-- Added light and dark mode app preview screenshots for the DooTask App Store
+- Refined app store description, usage guide, and interface copy
+- Completed app category configuration
