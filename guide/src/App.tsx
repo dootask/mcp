@@ -87,9 +87,9 @@ export default function App() {
       isZh
         ? {
             title: 'MCP 使用指南',
-            intro: '通过以下步骤，您可以在各种 AI 工具中安全接入 DooTask 数据。',
+            intro: '通过以下步骤，您可以在各种 AI 工具中安全接入工作区数据。',
             section1Title: '1. 创建访问令牌',
-            section1Desc: '在 DooTask 中打开「设置 → 访问令牌」，点「新建令牌」，名称可填你的 AI 工具（如 Claude Desktop），创建后复制令牌（以 dtp_ 开头）。',
+            section1Desc: '在工作台中打开「设置 → 访问令牌」，点「新建令牌」，名称可填你的 AI 工具（如 Claude Desktop），创建后复制令牌（以 dtp_ 开头）。',
             tokenLabel: '把令牌粘贴到这里，下方配置会自动填入（只在本页使用，不会保存或上传）：',
             tokenInvalid: '令牌应以 dtp_ 开头，请到「设置 → 访问令牌」复制。',
             tokenNote: '访问令牌与你的帐号权限一致，请妥善保管；不再使用时可在「设置 → 访问令牌」删除。',
@@ -117,7 +117,7 @@ export default function App() {
             hintOther: '对于其他支持 MCP 的工具，只需在配置中添加以下信息：',
             hintOtherJson: '通用 JSON 配置格式：',
             section4Title: '4. 使用示例',
-            section4Desc: '配置生效后，即可通过自然语言与 AI 对话操作 DooTask：',
+            section4Desc: '配置生效后，即可通过自然语言与 AI 对话操作工作区事务：',
             // Example categories
             catTask: '任务管理',
             catProject: '项目与看板',
@@ -133,9 +133,9 @@ export default function App() {
           }
         : {
             title: 'MCP Guide',
-            intro: 'Follow the steps below to securely connect DooTask data in various AI tools.',
+            intro: 'Follow the steps below to securely connect your workspace data in various AI tools.',
             section1Title: '1. Create an Access Token',
-            section1Desc: 'In DooTask, open Settings → Access tokens and click "New token". Name it after your AI tool (e.g. Claude Desktop), then copy the token (starts with dtp_).',
+            section1Desc: 'In your workspace, open Settings → Access tokens and click "New token". Name it after your AI tool (e.g. Claude Desktop), then copy the token (starts with dtp_).',
             tokenLabel: 'Paste the token here to fill it into the configurations below (used only on this page, never saved or uploaded):',
             tokenInvalid: 'The token should start with dtp_. Copy it from Settings → Access tokens.',
             tokenNote: 'The access token has the same permissions as your account. Keep it safe, and delete it in Settings → Access tokens when no longer needed.',
@@ -163,7 +163,7 @@ export default function App() {
             hintOther: 'For other MCP-compatible tools, simply add the following info:',
             hintOtherJson: 'Generic JSON configuration format:',
             section4Title: '4. Usage Examples',
-            section4Desc: 'After configuration, you can interact with DooTask through natural language:',
+            section4Desc: 'After configuration, you can interact with your workspace through natural language:',
             // Example categories
             catTask: 'Task Management',
             catProject: 'Projects & Boards',
@@ -218,11 +218,11 @@ export default function App() {
     const token = configToken;
 
     return {
-      'claude-code': `claude mcp add --transport http DooTask ${mcpUrl} --header "Authorization: Bearer ${token}"`,
+      'claude-code': `claude mcp add --transport http workspace ${mcpUrl} --header "Authorization: Bearer ${token}"`,
 
       cursor: JSON.stringify({
         mcpServers: {
-          DooTask: {
+          workspace: {
             url: mcpUrl,
             headers: { Authorization: `Bearer ${token}` }
           }
@@ -232,7 +232,7 @@ export default function App() {
       vscode: JSON.stringify({
         mcp: {
           servers: {
-            DooTask: {
+            workspace: {
               type: "http",
               url: mcpUrl,
               headers: { Authorization: `Bearer ${token}` }
@@ -243,7 +243,7 @@ export default function App() {
 
       windsurf: JSON.stringify({
         mcpServers: {
-          DooTask: {
+          workspace: {
             serverUrl: mcpUrl,
             headers: { Authorization: `Bearer ${token}` }
           }
@@ -252,7 +252,7 @@ export default function App() {
 
       'claude-desktop': JSON.stringify({
         mcpServers: {
-          DooTask: {
+          workspace: {
             type: "streamable-http",
             url: mcpUrl,
             headers: { Authorization: `Bearer ${token}` }
@@ -260,11 +260,11 @@ export default function App() {
         }
       }, null, 2),
 
-      codex: `[mcp_servers.DooTask]\nurl = "${mcpUrl}"\nhttp_headers = { "Authorization" = "Bearer ${token}" }`,
+      codex: `[mcp_servers.workspace]\nurl = "${mcpUrl}"\nhttp_headers = { "Authorization" = "Bearer ${token}" }`,
 
       kiro: JSON.stringify({
         mcpServers: {
-          DooTask: {
+          workspace: {
             type: "streamable-http",
             url: mcpUrl,
             headers: { Authorization: `Bearer ${token}` }
@@ -274,7 +274,7 @@ export default function App() {
 
       trae: JSON.stringify({
         mcpServers: {
-          DooTask: {
+          workspace: {
             url: mcpUrl,
             headers: { Authorization: `Bearer ${token}` }
           }
@@ -283,7 +283,7 @@ export default function App() {
 
       antigravity: JSON.stringify({
         mcpServers: {
-          DooTask: {
+          workspace: {
             serverUrl: mcpUrl,
             headers: { Authorization: `Bearer ${token}` }
           }
@@ -292,7 +292,7 @@ export default function App() {
 
       opencode: JSON.stringify({
         mcp: {
-          DooTask: {
+          workspace: {
             type: "remote",
             url: mcpUrl,
             headers: { Authorization: `Bearer ${token}` },
@@ -303,7 +303,7 @@ export default function App() {
 
       other: JSON.stringify({
         mcpServers: {
-          DooTask: {
+          workspace: {
             url: mcpUrl,
             headers: { Authorization: `Bearer ${token}` }
           }
@@ -430,7 +430,7 @@ export default function App() {
     {
       category: strings.catApp,
       items: [
-        'List all installed DooTask apps available to AI',
+        'List all installed workspace apps available to AI',
         'Show my pending approval requests and summarize them',
         'Check which meeting rooms are free at 3 PM today',
       ]

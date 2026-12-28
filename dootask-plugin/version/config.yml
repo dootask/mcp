@@ -10,5 +10,5 @@ menu_items:
 require_version:
   version: ">= 1.12.0"
   reason:
-    en: "Requires task custom field and cross-project task move APIs introduced in DooTask 1.12.0"
+    en: "Requires task custom field and cross-project task move APIs introduced in v1.12.0"
     zh: "需要主程序 1.12.0 新增的任务自定义字段与跨项目移动接口支持"
